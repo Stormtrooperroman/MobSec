@@ -640,7 +640,7 @@ export default {
   align-items: center;
 }
 
-::v-deep .vnc-canvas canvas {
+.vnc-canvas :deep(canvas) {
   width: auto !important;
   height: auto !important;
   max-height: 100% !important;

@@ -30,6 +30,8 @@ async def update_auto_run_settings(settings: Dict[str, Any]):
         "apk_action_type",
         "ipa_action",
         "ipa_action_type",
+        "rpm_action",
+        "rpm_action_type",
     ]
     for key in required_keys:
         if key not in settings:
@@ -37,7 +39,12 @@ async def update_auto_run_settings(settings: Dict[str, Any]):
 
     # Validate action types
     valid_action_types = [None, "module", "chain"]
-    for action_type_key in ["zip_action_type", "apk_action_type", "ipa_action_type"]:
+    for action_type_key in [
+        "zip_action_type",
+        "apk_action_type",
+        "ipa_action_type",
+        "rpm_action_type",
+    ]:
         if settings[action_type_key] not in valid_action_types:
             raise HTTPException(
                 status_code=400,

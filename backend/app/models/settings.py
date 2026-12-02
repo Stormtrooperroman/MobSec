@@ -12,6 +12,8 @@ class Settings(Base):
     apk_action_type = Column(String, nullable=True)
     ipa_action = Column(String, nullable=True)
     ipa_action_type = Column(String, nullable=True)
+    rpm_action = Column(String, nullable=True)
+    rpm_action_type = Column(String, nullable=True)
 
     def to_dict(self):
         return {
@@ -21,4 +23,6 @@ class Settings(Base):
             "apk_action_type": self.apk_action_type,
             "ipa_action": self.ipa_action,
             "ipa_action_type": self.ipa_action_type,
+            "rpm_action": self.rpm_action,
+            "rpm_action_type": self.rpm_action_type,
         }

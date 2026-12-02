@@ -526,7 +526,7 @@ export default {
               rightClickSelectsWord: false,
               macOptionIsMeta: false,
               macOptionClickForcesSelection: false,
-              scrollbarWidth: 8,
+              scrollbar: { width: 8 },
             });
 
             this.terminal.onData(data => {
@@ -1068,91 +1068,63 @@ export default {
   position: relative;
 }
 
-.terminal-container .xterm {
+.terminal-container :deep(.xterm) {
   height: 100%;
   width: 100%;
   flex: 1;
   overflow: hidden;
 }
 
-.terminal-container .xterm .xterm-screen {
+.terminal-container :deep(.xterm-screen) {
+  height: 100% !important;
+  width: 100% !important;
   scrollbar-width: thin;
   scrollbar-color: #666 #333;
 }
 
-.terminal-container .xterm-viewport {
+.terminal-container :deep(.xterm-viewport) {
   overflow-y: scroll !important;
   overflow-x: hidden !important;
-  scrollbar-width: thin;
-  scrollbar-color: #666 #333;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin !important;
+  scrollbar-color: #666 #333 !important;
   scrollbar-gutter: stable;
 }
 
-.terminal-container .xterm-viewport::-webkit-scrollbar {
+.terminal-container :deep(.xterm-viewport::-webkit-scrollbar) {
   width: 12px;
   visibility: visible !important;
   display: block !important;
 }
 
-.terminal-container .xterm-viewport::-webkit-scrollbar-track {
+.terminal-container :deep(.xterm-viewport::-webkit-scrollbar-track) {
   background: #333;
   border-radius: 6px;
 }
 
-.terminal-container .xterm-viewport::-webkit-scrollbar-thumb {
+.terminal-container :deep(.xterm-viewport::-webkit-scrollbar-thumb) {
   background: #666;
   border-radius: 6px;
   min-height: 30px;
 }
 
-.terminal-container .xterm-viewport::-webkit-scrollbar-thumb:hover {
+.terminal-container :deep(.xterm-viewport::-webkit-scrollbar-thumb:hover) {
   background: #888;
 }
 
-.terminal-container .xterm-viewport::-webkit-scrollbar-thumb:active {
+.terminal-container :deep(.xterm-viewport::-webkit-scrollbar-thumb:active) {
   background: #999;
 }
 
-.terminal-container .xterm-viewport {
-  overflow-y: scroll !important;
-  -webkit-overflow-scrolling: touch;
-}
-
-.terminal-container .xterm-viewport {
-  scrollbar-width: thin !important;
-  scrollbar-color: #666 #333 !important;
-}
-
-.terminal-container .xterm-viewport::-webkit-scrollbar-corner {
+.terminal-container :deep(.xterm-viewport::-webkit-scrollbar-corner) {
   background: #333;
 }
 
-.terminal-container .xterm-screen {
-  height: 100% !important;
-  width: 100% !important;
-}
-
-.terminal-container .xterm-text-layer {
-  width: 100% !important;
-  height: 100% !important;
-}
-
-.terminal-container .xterm-text-layer canvas {
-  width: 100% !important;
-  height: 100% !important;
-}
-
-.terminal-container .xterm-selection-layer {
-  width: 100% !important;
-  height: 100% !important;
-}
-
-.terminal-container .xterm-link-layer {
-  width: 100% !important;
-  height: 100% !important;
-}
-
-.terminal-container .xterm-cursor-layer {
+.terminal-container :deep(.xterm-text-layer),
+.terminal-container :deep(.xterm-text-layer canvas),
+.terminal-container :deep(.xterm-selection-layer),
+.terminal-container :deep(.xterm-link-layer),
+.terminal-container :deep(.xterm-cursor-layer) {
   width: 100% !important;
   height: 100% !important;
 }

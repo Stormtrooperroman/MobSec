@@ -30,6 +30,8 @@ class SettingsService:
                     "apk_action_type": None,
                     "ipa_action": None,
                     "ipa_action_type": None,
+                    "rpm_action": None,
+                    "rpm_action_type": None,
                 }
             return settings.to_dict()
 

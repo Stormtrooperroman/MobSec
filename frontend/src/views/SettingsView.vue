@@ -7,25 +7,25 @@
       <p>Configure which module or chain will automatically run when specific file types are uploaded.</p>
 
       <form @submit.prevent="saveSettings" class="settings-form">
-        <div class="settings-section">
-          <h3>APK Files</h3>
+        <div v-for="ft in fileTypes" :key="ft.key" class="settings-section">
+          <h3>{{ ft.label }} Files</h3>
           <div class="setting-row">
             <div class="setting-type">
-              <label>
-                <input type="radio" v-model="formData.apkActionType" value="" @change="updateApkSettings" /> None
-              </label>
-              <label>
-                <input type="radio" v-model="formData.apkActionType" value="module" @change="updateApkSettings" />
-                Module
-              </label>
-              <label>
-                <input type="radio" v-model="formData.apkActionType" value="chain" @change="updateApkSettings" /> Chain
+              <label v-for="opt in actionTypes" :key="opt.value">
+                <input
+                  type="radio"
+                  :name="`${ft.key}-action-type`"
+                  v-model="formData[ft.key].type"
+                  :value="opt.value"
+                  @change="resetAction(ft.key)"
+                />
+                {{ opt.label }}
               </label>
             </div>
 
-            <div class="setting-action" v-if="formData.apkActionType === 'module'">
+            <div class="setting-action" v-if="formData[ft.key].type === 'module'">
               <label>Select Module:</label>
-              <select v-model="formData.apkAction">
+              <select v-model="formData[ft.key].action">
                 <option :value="null">Select a module</option>
                 <option v-for="module in modules" :key="module.id" :value="module.id">
                   {{ module.name }}
@@ -33,85 +33,9 @@
               </select>
             </div>
 
-            <div class="setting-action" v-if="formData.apkActionType === 'chain'">
+            <div class="setting-action" v-if="formData[ft.key].type === 'chain'">
               <label>Select Chain:</label>
-              <select v-model="formData.apkAction">
-                <option :value="null">Select a chain</option>
-                <option v-for="chain in chains" :key="chain.id" :value="chain.name">
-                  {{ chain.name }}
-                </option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-section">
-          <h3>IPA Files</h3>
-          <div class="setting-row">
-            <div class="setting-type">
-              <label>
-                <input type="radio" v-model="formData.ipaActionType" value="" @change="updateIpaSettings" /> None
-              </label>
-              <label>
-                <input type="radio" v-model="formData.ipaActionType" value="module" @change="updateIpaSettings" />
-                Module
-              </label>
-              <label>
-                <input type="radio" v-model="formData.ipaActionType" value="chain" @change="updateIpaSettings" /> Chain
-              </label>
-            </div>
-
-            <div class="setting-action" v-if="formData.ipaActionType === 'module'">
-              <label>Select Module:</label>
-              <select v-model="formData.ipaAction">
-                <option :value="null">Select a module</option>
-                <option v-for="module in modules" :key="module.id" :value="module.id">
-                  {{ module.name }}
-                </option>
-              </select>
-            </div>
-
-            <div class="setting-action" v-if="formData.ipaActionType === 'chain'">
-              <label>Select Chain:</label>
-              <select v-model="formData.ipaAction">
-                <option :value="null">Select a chain</option>
-                <option v-for="chain in chains" :key="chain.id" :value="chain.name">
-                  {{ chain.name }}
-                </option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-section">
-          <h3>ZIP Files</h3>
-          <div class="setting-row">
-            <div class="setting-type">
-              <label>
-                <input type="radio" v-model="formData.zipActionType" value="" @change="updateZipSettings" /> None
-              </label>
-              <label>
-                <input type="radio" v-model="formData.zipActionType" value="module" @change="updateZipSettings" />
-                Module
-              </label>
-              <label>
-                <input type="radio" v-model="formData.zipActionType" value="chain" @change="updateZipSettings" /> Chain
-              </label>
-            </div>
-
-            <div class="setting-action" v-if="formData.zipActionType === 'module'">
-              <label>Select Module:</label>
-              <select v-model="formData.zipAction">
-                <option :value="null">Select a module</option>
-                <option v-for="module in modules" :key="module.id" :value="module.id">
-                  {{ module.name }}
-                </option>
-              </select>
-            </div>
-
-            <div class="setting-action" v-if="formData.zipActionType === 'chain'">
-              <label>Select Chain:</label>
-              <select v-model="formData.zipAction">
+              <select v-model="formData[ft.key].action">
                 <option :value="null">Select a chain</option>
                 <option v-for="chain in chains" :key="chain.id" :value="chain.name">
                   {{ chain.name }}
@@ -139,24 +63,33 @@
 <script>
 import api from '@/services/api';
 
+const FILE_TYPES = [
+  { key: 'apk', label: 'APK' },
+  { key: 'ipa', label: 'IPA' },
+  { key: 'zip', label: 'ZIP' },
+  { key: 'rpm', label: 'RPM' },
+];
+
+const ACTION_TYPES = [
+  { value: '', label: 'None' },
+  { value: 'module', label: 'Module' },
+  { value: 'chain', label: 'Chain' },
+];
+
+const emptyFormData = () => Object.fromEntries(FILE_TYPES.map(({ key }) => [key, { type: '', action: null }]));
+
 export default {
   name: 'SettingsView',
   data() {
     return {
+      fileTypes: FILE_TYPES,
+      actionTypes: ACTION_TYPES,
       modules: [],
       chains: [],
       saving: false,
       statusMessage: '',
       isError: false,
-
-      formData: {
-        apkAction: null,
-        apkActionType: '',
-        ipaAction: null,
-        ipaActionType: '',
-        zipAction: null,
-        zipActionType: '',
-      },
+      formData: emptyFormData(),
     };
   },
   created() {
@@ -184,68 +117,35 @@ export default {
     async fetchSettings() {
       try {
         const response = await api.get('/settings/auto-run');
-
-        this.formData = {
-          apkAction: response.data.apk_action || null,
-          apkActionType: response.data.apk_action_type || '',
-          ipaAction: response.data.ipa_action || null,
-          ipaActionType: response.data.ipa_action_type || '',
-          zipAction: response.data.zip_action || null,
-          zipActionType: response.data.zip_action_type || '',
-        };
+        const formData = emptyFormData();
+        for (const { key } of FILE_TYPES) {
+          formData[key] = {
+            type: response.data[`${key}_action_type`] || '',
+            action: response.data[`${key}_action`] || null,
+          };
+        }
+        this.formData = formData;
       } catch (error) {
         this.showError('Error fetching settings');
       }
     },
     validateSettings() {
-      const errors = [];
-
-      if (this.formData.apkActionType && !this.formData.apkAction) {
-        errors.push('Please select an APK action');
-      }
-
-      if (this.formData.ipaActionType && !this.formData.ipaAction) {
-        errors.push('Please select an IPA action');
-      }
-
-      if (this.formData.zipActionType && !this.formData.zipAction) {
-        errors.push('Please select a ZIP action');
-      }
-
-      return errors;
+      return FILE_TYPES.filter(({ key }) => this.formData[key].type && !this.formData[key].action).map(
+        ({ label }) => `Please select an ${label} action`,
+      );
     },
     prepareSettingsData() {
-      return {
-        zip_action: this.formData.zipActionType && this.formData.zipAction ? this.formData.zipAction : null,
-        zip_action_type: this.formData.zipActionType && this.formData.zipAction ? this.formData.zipActionType : null,
-
-        apk_action: this.formData.apkActionType && this.formData.apkAction ? this.formData.apkAction : null,
-        apk_action_type: this.formData.apkActionType && this.formData.apkAction ? this.formData.apkActionType : null,
-
-        ipa_action: this.formData.ipaActionType && this.formData.ipaAction ? this.formData.ipaAction : null,
-        ipa_action_type: this.formData.ipaActionType && this.formData.ipaAction ? this.formData.ipaActionType : null,
-      };
-    },
-    updateApkSettings() {
-      if (this.formData.apkActionType === '') {
-        this.formData.apkAction = null;
-      } else {
-        this.formData.apkAction = null;
+      const data = {};
+      for (const { key } of FILE_TYPES) {
+        const { type, action } = this.formData[key];
+        const configured = type && action;
+        data[`${key}_action`] = configured ? action : null;
+        data[`${key}_action_type`] = configured ? type : null;
       }
+      return data;
     },
-    updateIpaSettings() {
-      if (this.formData.ipaActionType === '') {
-        this.formData.ipaAction = null;
-      } else {
-        this.formData.ipaAction = null;
-      }
-    },
-    updateZipSettings() {
-      if (this.formData.zipActionType === '') {
-        this.formData.zipAction = null;
-      } else {
-        this.formData.zipAction = null;
-      }
+    resetAction(key) {
+      this.formData[key].action = null;
     },
     showSuccess(message) {
       this.statusMessage = message;

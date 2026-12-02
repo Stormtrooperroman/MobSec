@@ -179,7 +179,7 @@ class ModuleManager:
 
     async def remove_container(self, module_name: str):
         name = self._image_name(module_name)
-        running_names = await self._get_running_container_names()
+        running_names = await self._get_containers_names()
         if name in running_names:
             self.stop_module(module_name)
         await self.docker_service.remove_container(name)
@@ -292,9 +292,9 @@ class ModuleManager:
             module = result.scalar_one_or_none()
             return module is not None
 
-    async def _get_running_container_names(self) -> set:
+    async def _get_containers_names(self) -> set:
         try:
-            containers = await self.docker_service.list_containers()
+            containers = await self.docker_service.list_containers("mobsec_")
             return {c.name for c in containers if c.status == "running"}
         except Exception as e:
             logger.error("Error listing running containers: %s", str(e))
@@ -303,7 +303,7 @@ class ModuleManager:
     async def list_modules(
         self, module_type: str | None = None, os_type: str | None = None
     ):
-        running_names = await self._get_running_container_names()
+        running_names = await self._get_containers_names()
 
         modules_info = []
         for module_name, module_config in self.modules_config.items():

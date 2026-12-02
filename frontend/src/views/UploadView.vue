@@ -27,7 +27,7 @@
       </div>
 
       <button @click="uploadFile" :disabled="isUploading || !file" class="upload-button">
-        <span v-if="isUploading"> <span class="spinner"></span> Uploading... </span>
+        <span v-if="isUploading"> <span class="spinner"></span>Uploading...</span>
         <span v-else> Start Analysis </span>
       </button>
 

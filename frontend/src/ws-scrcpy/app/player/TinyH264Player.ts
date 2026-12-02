@@ -1,5 +1,5 @@
 import { BaseCanvasBasedPlayer } from './BaseCanvasBasedPlayer';
-import TinyH264Worker from 'worker-loader!@/ws-scrcpy/vendor/tinyh264/H264NALDecoder.worker.ts';
+import TinyH264Worker from '@/ws-scrcpy/vendor/tinyh264/H264NALDecoder.worker?worker';
 import VideoSettings from '../VideoSettings';
 import YUVWebGLCanvas from '@/ws-scrcpy/vendor/tinyh264/YUVWebGLCanvas';
 import YUVCanvas from '@/ws-scrcpy/vendor/tinyh264/YUVCanvas';

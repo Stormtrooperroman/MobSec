@@ -356,12 +356,14 @@ export default {
   align-items: center;
   justify-content: center;
   z-index: 2000;
+  padding: 12px;
+  box-sizing: border-box;
 }
 
 .attach-modal {
   width: 520px;
   max-width: 92vw;
-  max-height: 85vh;
+  max-height: 100%;
   background: #fff;
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
@@ -489,10 +491,10 @@ export default {
 }
 
 .attach-modal-body {
-  flex: 1;
-  overflow-y: auto;
-  min-height: 200px;
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: 360px;
+  overflow-y: auto;
   padding: 8px 12px;
 }
 
@@ -740,4 +742,13 @@ export default {
     justify-content: flex-end;
   }
 }
+
+.attach-modal-header,
+.attach-modal-tabs,
+.attach-modal-search,
+.attach-modal-manual,
+.attach-modal-footer {
+  flex-shrink: 0;
+}
+
 </style>
