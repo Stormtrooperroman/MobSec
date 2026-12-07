@@ -8,9 +8,6 @@
           <li>
             <a href="#file-info" class="nav-link">File Information</a>
           </li>
-          <li>
-            <a href="#file-hashes" class="nav-link">File Hashes</a>
-          </li>
           <li v-if="hasAnyResults">
             <a href="#scan-overview" class="nav-link">Scan Overview</a>
           </li>
@@ -40,46 +37,119 @@
       </div>
 
       <div v-else class="report-content">
-        <!-- Summary card with basic info -->
-        <div id="file-info" class="summary-card">
-          <div class="app-info">
-            <h2>{{ reportData.file_info?.name || 'Unknown App' }}</h2>
-            <div class="app-meta">
-              <div><strong>Type:</strong> {{ reportData.file_info?.file_type?.toUpperCase() || 'Unknown' }}</div>
-              <div><strong>Size:</strong> {{ formatFileSize(reportData.file_info?.size) }}</div>
-              <div><strong>Uploaded:</strong> {{ formatDate(reportData.file_info?.upload_time) }}</div>
+        <!-- File card: info / identifiers / actions -->
+        <div id="file-info" class="file-card">
+          <div class="file-card__header">
+            <div class="app-info">
+              <h2>{{ reportData.file_info?.name || 'Unknown App' }}</h2>
+              <div class="app-meta">
+                <span class="chip">
+                  <span class="chip-label">Type</span>{{ reportData.file_info?.file_type?.toUpperCase() || 'Unknown' }}
+                </span>
+                <span class="chip">
+                  <span class="chip-label">Size</span>{{ formatFileSize(reportData.file_info?.size) }}
+                </span>
+                <span class="chip">
+                  <span class="chip-label">Uploaded</span>{{ formatDate(reportData.file_info?.upload_time) }}
+                </span>
+              </div>
             </div>
-          </div>
 
-          <div class="scan-info">
-            <div class="status-indicator">
+            <div class="scan-info">
               <div :class="['status-badge', getStatusClass()]">
                 {{ reportData.scan_info?.status || 'Unknown' }}
               </div>
-            </div>
-            <div v-if="reportData.scan_info?.completed_at" class="scan-time">
-              <div><strong>Duration:</strong> {{ reportData.scan_info?.duration }}</div>
-              <div><strong>Completed:</strong> {{ formatDate(reportData.scan_info?.completed_at) }}</div>
+              <div v-if="reportData.scan_info?.completed_at" class="scan-time">
+                <div><span class="scan-time-label">Duration</span> {{ reportData.scan_info?.duration }}</div>
+                <div>
+                  <span class="scan-time-label">Completed</span> {{ formatDate(reportData.scan_info?.completed_at) }}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
 
-        <!-- File hash info -->
-        <div id="file-hashes" class="hash-card">
-          <h3>File Identifiers</h3>
-          <div class="hash-grid">
-            <div class="hash-item">
-              <div class="hash-label">MD5:</div>
-              <div class="hash-value">{{ reportData.file_info?.hashes?.md5 }}</div>
+          <div v-if="hashRows.length" class="file-card__hashes">
+            <div class="hash-head">
+              <span class="hash-title">File identifiers</span>
+              <button
+                v-if="hashRows.length > 1"
+                type="button"
+                class="link-btn"
+                :aria-expanded="showAllHashes"
+                @click="showAllHashes = !showAllHashes"
+              >
+                {{ showAllHashes ? 'Show less' : 'Show all hashes' }}
+                <font-awesome-icon
+                  :icon="['fa-solid', 'fa-chevron-down', 'chevron', { 'chevron--up': showAllHashes }]"
+                  aria-hidden="true"
+                />
+              </button>
             </div>
-            <div class="hash-item">
-              <div class="hash-label">SHA1:</div>
-              <div class="hash-value">{{ reportData.file_info?.hashes?.sha1 }}</div>
+
+            <div class="hash-list">
+              <div v-for="h in visibleHashes" :key="h.key" class="hash-row">
+                <span class="hash-label">{{ h.label }}</span>
+                <code class="hash-value">{{ h.value }}</code>
+                <button
+                  type="button"
+                  :class="['icon-btn', { 'icon-btn--done': copiedHash === h.key }]"
+                  :title="copiedHash === h.key ? 'Copied!' : `Copy ${h.label}`"
+                  :aria-label="`Copy ${h.label}`"
+                  @click="copyHash(h)"
+                >
+                  <font-awesome-icon
+                    :icon="copiedHash === h.key ? 'fa-solid fa-check' : 'fa-regular fa-copy'"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
             </div>
-            <div class="hash-item">
-              <div class="hash-label">SHA256:</div>
-              <div class="hash-value">{{ reportData.file_info?.hashes?.sha256 }}</div>
-            </div>
+          </div>
+
+          <div class="file-card__actions">
+            <button
+              type="button"
+              class="btn btn--ghost"
+              :disabled="!appFile || downloading.app"
+              :title="appFile ? `Download ${appFile.name}` : 'App file is not available'"
+              @click="downloadApp"
+            >
+              <font-awesome-icon
+                :icon="downloading.app ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-download'"
+                aria-hidden="true"
+              />
+              {{ downloading.app ? 'Downloading…' : 'Download app' }}
+            </button>
+            <button
+              type="button"
+              class="btn btn--ghost"
+              :disabled="!sourceAvailable || downloading.source"
+              :title="
+                sourceAvailable
+                  ? 'Download the source / decompiled code as .tar.gz'
+                  : 'Source / decompiled code is not available'
+              "
+              @click="downloadSource"
+            >
+              <font-awesome-icon
+                :icon="downloading.source ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-file-zipper'"
+                aria-hidden="true"
+              />
+              {{ downloading.source ? 'Downloading…' : 'Download source' }}
+            </button>
+            <button
+              type="button"
+              class="btn btn--primary"
+              :disabled="!sourceAvailable"
+              :title="
+                sourceAvailable ? 'Browse the source / decompiled code' : 'Source / decompiled code is not available'
+              "
+              @click="showSourceViewer = true"
+            >
+              <font-awesome-icon icon="fa-solid fa-code" aria-hidden="true" />
+              View source
+            </button>
+            <div v-if="actionError" class="action-error">{{ actionError }}</div>
           </div>
         </div>
 
@@ -135,6 +205,14 @@
         </div>
       </div>
     </div>
+
+    <SourceExplorerModal
+      :show="showSourceViewer"
+      :artifact-id="fileHash"
+      :root-path="sourceDir"
+      :title="reportData.file_info?.name || 'Source code'"
+      @close="showSourceViewer = false"
+    />
   </div>
 </template>
 
@@ -144,11 +222,17 @@ import * as Vue from 'vue';
 import { loadModule } from 'vue3-sfc-loader';
 import GenericModule from '../components/modules/GenericModule.vue';
 import api from '@/services/api';
+import SourceExplorerModal from '@/components/common/SourceExplorerModal.vue';
+
+const ARTIFACTS_BASE = '/artifacts';
+const SOURCE_DIR = 'source_code';
+const APP_EXTENSIONS = ['apk', 'ipa', 'rpm'];
 
 export default defineComponent({
   name: 'ReportView',
   components: {
     GenericModule,
+    SourceExplorerModal,
   },
   props: {
     fileHash: {
@@ -163,6 +247,15 @@ export default defineComponent({
       error: null,
       filters: {},
       processedModules: {},
+      appFile: null,
+      sourceAvailable: false,
+      sourceDir: SOURCE_DIR,
+      showSourceViewer: false,
+      downloading: { app: false, source: false },
+      actionError: '',
+      showAllHashes: false,
+      copiedHash: null,
+      copyTimer: null,
     };
   },
   computed: {
@@ -176,6 +269,19 @@ export default defineComponent({
             (this.hasFindings(moduleData) || this.hasSummary(moduleData) || Object.keys(moduleData.results).length > 0),
         ),
       );
+    },
+    hashRows() {
+      const hashes = this.reportData.file_info?.hashes || {};
+      return [
+        { key: 'sha256', label: 'SHA256' },
+        { key: 'sha1', label: 'SHA1' },
+        { key: 'md5', label: 'MD5' },
+      ]
+        .map(h => ({ ...h, value: hashes[h.key] }))
+        .filter(h => h.value);
+    },
+    visibleHashes() {
+      return this.showAllHashes ? this.hashRows : this.hashRows.slice(0, 1);
     },
     hasAnyResults() {
       return Object.keys(this.nonEmptyModules).length > 0;
@@ -196,6 +302,9 @@ export default defineComponent({
   },
   mounted() {
     this.fetchReport();
+  },
+  beforeUnmount() {
+    clearTimeout(this.copyTimer);
   },
   methods: {
     async loadCustomModuleUIs() {
@@ -256,6 +365,7 @@ export default defineComponent({
       try {
         const response = await api.get(`/apps/report/${this.fileHash}`);
         this.reportData = response.data;
+        this.checkAvailability();
 
         if (this.reportData.modules) {
           Object.keys(this.reportData.modules).forEach(moduleName => {
@@ -268,6 +378,43 @@ export default defineComponent({
       } finally {
         this.loading = false;
       }
+    },
+    async copyHash({ key, value }) {
+      if (!value) return;
+
+      let ok = false;
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(value);
+          ok = true;
+        }
+      } catch (e) {
+        console.debug('Clipboard API failed, falling back to execCommand:', e);
+      }
+      if (!ok) ok = this.legacyCopy(value);
+      if (!ok) return;
+
+      this.copiedHash = key;
+      clearTimeout(this.copyTimer);
+      this.copyTimer = setTimeout(() => {
+        this.copiedHash = null;
+      }, 1500);
+    },
+    legacyCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (e) {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
     },
     getStatusClass() {
       const status = this.reportData.scan_info?.status;
@@ -409,6 +556,70 @@ export default defineComponent({
         return !!value;
       });
     },
+    async checkAvailability() {
+      try {
+        const { data } = await api.get(`${ARTIFACTS_BASE}/${this.fileHash}/tree`, {
+          params: { path: '', limit: 5000 },
+        });
+        const entries = data?.entries || [];
+
+        this.sourceAvailable = entries.some(e => e.type === 'dir' && e.name === SOURCE_DIR);
+        this.appFile =
+          entries.find(e => {
+            if (e.type !== 'file') return false;
+            const ext = e.name.includes('.') ? e.name.split('.').pop().toLowerCase() : '';
+            return APP_EXTENSIONS.includes(ext);
+          }) || null;
+      } catch (e) {
+        this.sourceAvailable = false;
+        this.appFile = null;
+      }
+    },
+    downloadApp() {
+      if (!this.appFile) return;
+      return this.downloadFile(
+        `${ARTIFACTS_BASE}/${this.fileHash}/file`,
+        { path: this.appFile.path, download: true },
+        this.appFile.name,
+        'app',
+      );
+    },
+    downloadSource() {
+      return this.downloadFile(
+        `${ARTIFACTS_BASE}/${this.fileHash}/archive`,
+        { path: SOURCE_DIR },
+        `${SOURCE_DIR}.tar.gz`,
+        'source',
+      );
+    },
+    async downloadFile(url, params, fallbackName, key) {
+      this.actionError = '';
+      this.downloading[key] = true;
+      try {
+        const response = await api.get(url, { params, responseType: 'blob' });
+        const disposition = response.headers?.['content-disposition'] || '';
+        const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition);
+        const filename = match ? decodeURIComponent(match[1] || match[2]) : fallbackName;
+
+        const href = URL.createObjectURL(response.data);
+        const link = document.createElement('a');
+        link.href = href;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 10000);
+      } catch (e) {
+        if (e.response?.status === 404) {
+          this.actionError = 'File not found.';
+          this.checkAvailability();
+        } else {
+          this.actionError = e.message || 'Download failed';
+        }
+      } finally {
+        this.downloading[key] = false;
+      }
+    },
     goBack() {
       this.$router.push('/apps');
     },
@@ -489,20 +700,17 @@ export default defineComponent({
 
 .report-main {
   flex: 1;
-  min-width: 0; /* Prevents flex item from overflowing */
+  min-width: 0;
 }
 
-/* Smooth scrolling for navigation */
 html {
   scroll-behavior: smooth;
 }
 
-/* Offset for fixed headers if you have any */
 .module-section {
   scroll-margin-top: 20px;
 }
 
-/* Responsive design */
 @media (max-width: 1024px) {
   .report-container {
     flex-direction: column;
@@ -564,8 +772,7 @@ html {
   text-align: center;
 }
 
-.summary-card,
-.hash-card,
+.file-card,
 .overview-card,
 .module-section {
   background-color: white;
@@ -575,11 +782,37 @@ html {
   margin-bottom: 20px;
 }
 
-.summary-card {
+/* ---- File card (info / identifiers / actions) ---- */
+.file-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.file-card__header,
+.file-card__hashes,
+.file-card__actions {
+  padding: 16px 20px;
+}
+
+.file-card__header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   flex-wrap: wrap;
+  gap: 16px;
+}
+
+.file-card__hashes {
+  border-top: 1px solid #e9ecef;
+}
+
+.file-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid #e9ecef;
+  background-color: #f8f9fa;
 }
 
 .app-info {
@@ -587,11 +820,35 @@ html {
   min-width: 250px;
 }
 
+.app-info h2 {
+  margin: 0;
+  word-break: break-word;
+}
+
 .app-meta {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 10px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background-color: #f1f3f5;
+  color: #343a40;
+  font-size: 0.85rem;
+}
+
+.chip-label {
+  color: #868e96;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .scan-info {
@@ -600,36 +857,162 @@ html {
   flex-direction: column;
   align-items: flex-end;
   min-width: 200px;
-  margin-top: 10px;
 }
 
 .status-badge {
-  padding: 8px 16px;
+  padding: 6px 14px;
   border-radius: 16px;
   text-transform: uppercase;
   font-weight: bold;
-  font-size: 14px;
-  margin-bottom: 12px;
+  font-size: 13px;
+  margin-bottom: 8px;
 }
 
-.hash-grid {
+.scan-time {
+  text-align: right;
+  font-size: 0.85rem;
+  color: #495057;
+  line-height: 1.5;
+}
+
+.scan-time-label {
+  color: #868e96;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-right: 4px;
+}
+
+/* ---- Hashes ---- */
+.hash-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.hash-title {
+  color: #495057;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.hash-list {
   display: grid;
-  gap: 10px;
+  gap: 6px;
 }
 
-.hash-item {
+.hash-row {
   display: flex;
   align-items: center;
+  gap: 12px;
+  padding: 6px 6px 6px 10px;
+  border-radius: 6px;
+  background-color: #f8f9fa;
 }
 
 .hash-label {
-  width: 70px;
-  font-weight: bold;
+  flex: 0 0 60px;
+  color: #868e96;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 
 .hash-value {
-  font-family: monospace;
+  flex: 1;
+  min-width: 0;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 0.85rem;
   word-break: break-all;
+  user-select: all;
+}
+
+.icon-btn {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: transparent;
+  color: #868e96;
+  transition: color 0.15s, background-color 0.15s;
+}
+
+.icon-btn:hover {
+  background-color: #e9ecef;
+  color: #0366d6;
+}
+
+.icon-btn--done,
+.icon-btn--done:hover {
+  color: #28a745;
+}
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  background: transparent;
+  color: #0366d6;
+  font-size: 0.85rem;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.chevron {
+  font-size: 0.7rem;
+  transition: transform 0.2s;
+}
+
+.chevron--up {
+  transform: rotate(180deg);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  font-weight: 600;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.btn--primary {
+  margin-left: auto;
+  background-color: #0366d6;
+  color: #fff;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background-color: #0256b3;
+}
+
+.btn--ghost {
+  background-color: #fff;
+  border-color: #0366d6;
+  color: #0366d6;
+}
+
+.btn--ghost:hover:not(:disabled) {
+  background-color: #eef5ff;
+}
+
+.btn:disabled {
+  background-color: #e9ecef;
+  border-color: #e9ecef;
+  color: #adb5bd;
+  cursor: not-allowed;
+}
+
+.btn:focus-visible,
+.icon-btn:focus-visible,
+.link-btn:focus-visible {
+  outline: 2px solid #0366d6;
+  outline-offset: 2px;
 }
 
 .overview-card {
@@ -701,14 +1084,6 @@ html {
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 16px;
   margin-top: 16px;
-}
-
-.summary-card {
-  background-color: #fff;
-  border-radius: 6px;
-  padding: 16px;
-  margin-bottom: 16px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .summary-label {
@@ -871,23 +1246,23 @@ html {
   border-radius: 4px;
   padding: 12px;
   overflow-x: auto;
-  max-width: 100%; /* Ensure it doesn't exceed parent width */
+  max-width: 100%;
 }
 
 .location-code pre {
   margin: 0;
-  white-space: pre-wrap; /* This is already set correctly */
-  word-wrap: break-word; /* Add this to force long words to break */
-  word-break: break-word; /* Modern browsers will respect this */
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  word-break: break-word;
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
   font-size: 0.85rem;
   line-height: 1.6;
-  max-width: 100%; /* Ensure content respects container limits */
+  max-width: 100%;
 }
 
 .location-code code {
   display: block;
-  max-width: 100%; /* Ensure content respects container limits */
+  max-width: 100%;
 }
 
 .finding-metadata {
@@ -947,6 +1322,12 @@ html {
   line-height: 1.6;
 }
 
+.action-error {
+  flex-basis: 100%;
+  color: #721c24;
+  font-size: 0.9rem;
+}
+
 .report-actions {
   display: flex;
   gap: 10px;
@@ -997,13 +1378,21 @@ button {
 
 /* Responsive styles */
 @media (max-width: 768px) {
-  .summary-card {
-    flex-direction: column;
-  }
-
   .scan-info {
     align-items: flex-start;
-    margin-top: 20px;
+  }
+
+  .scan-time {
+    text-align: left;
+  }
+
+  .file-card__actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .btn--primary {
+    margin-left: 0;
   }
 
   .findings-header {

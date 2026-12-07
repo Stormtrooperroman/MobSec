@@ -77,12 +77,16 @@ class TruffleHogModule(StaticModule):
 
     async def process(self, task_data: Dict[str, Any]) -> Dict[str, Any]:
         """Process the task and return results"""
-        file_path = os.path.join(
-            "/shared_data", task_data["folder_path"], task_data["file_name"]
-        )
-        logger.info(f"Processing task for file: {file_path}")
+
+        if task_data["file_type"] == "apk":
+            file_name = task_data["file_name"]
+        else:
+            file_name = "source_code"
+
+        file_path = os.path.join("/shared_data", task_data["folder_path"], file_name)
+        logger.info(f"Processing task for path: {file_path}")
         if not os.path.exists(file_path):
-            return {"status": "error", "error": f"File not found: {file_path}"}
+            return {"status": "error", "error": f"Path not found: {file_path}"}
 
         try:
             findings = await self.scan_files(file_path)
@@ -90,7 +94,7 @@ class TruffleHogModule(StaticModule):
             return {"status": "success", "results": findings}
 
         except Exception as e:
-            logger.error(f"Error processing file: {str(e)}")
+            logger.error(f"Error processing path: {str(e)}")
             return {"status": "error", "error": str(e)}
 
 
