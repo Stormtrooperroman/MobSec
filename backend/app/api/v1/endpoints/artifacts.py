@@ -113,11 +113,14 @@ async def get_archive(artifact_id: str, path: str = ""):
         if not base.is_dir():
             raise InvalidPath("Not a directory")
 
+    top = artifact_id if base == root else base.name
+    filename = f"{top}.tar.gz"
+
     return StreamingResponse(
-        stream_directory(root, base),
+        stream_directory(base, top),
         media_type=MEDIA_TYPE,
         headers={
-            "Content-Disposition": f'attachment; filename="{artifact_id}.tar.gz"',
+            "Content-Disposition": f'attachment; filename="{filename}"',
             "X-Content-Type-Options": "nosniff",
             "X-Accel-Buffering": "no",
         },

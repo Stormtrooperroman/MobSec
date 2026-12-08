@@ -37,7 +37,7 @@
           <tbody>
             <tr v-for="app in apps" :key="app.file_hash" class="table-row">
               <td class="table-cell app-name">
-                <div class="app-icon">{{ app.original_name.charAt(0).toUpperCase() }}</div>
+                <AppFileIcon :name="app.original_name" :file-type="app.file_type" />
                 <span>{{ app.original_name }}</span>
               </td>
               <td class="table-cell file-type">
@@ -105,12 +105,14 @@
 
 <script>
 import '@/assets/app.css';
+import AppFileIcon from '@/components/common/AppFileIcon.vue';
 import RunModuleModal from '@/components/modals/RunModuleModal.vue';
 import api from '@/services/api';
 
 export default {
   name: 'StoredAppsView',
   components: {
+    AppFileIcon,
     RunModuleModal,
   },
   data() {
@@ -359,19 +361,6 @@ export default {
 .app-name {
   display: flex;
   align-items: center;
-}
-
-.app-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  background-color: #e5e7eb;
-  margin-right: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #4b5563;
-  font-weight: 600;
 }
 
 .file-type {

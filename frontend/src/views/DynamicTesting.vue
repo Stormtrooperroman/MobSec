@@ -52,7 +52,7 @@
                   class="dropdown-item app-item"
                   @click="installApp(device, app)"
                 >
-                  <font-awesome-icon :icon="['fab', 'android']" class="app-icon" />
+                  <AppFileIcon :name="app.original_name" :file-type="app.file_type" />
                   <div class="app-info">
                     <div class="app-name">{{ app.original_name }}</div>
                     <div class="app-details">{{ formatFileSize(app.size) }} • {{ formatDate(app.timestamp) }}</div>
@@ -134,10 +134,12 @@ import NotificationToast from '@/components/NotificationToast.vue';
 import WiFiConnectionModal from '@/components/modals/WiFiConnectionModal.vue';
 import VncViewer from '@/components/VncViewer.vue';
 import api from '@/services/api';
+import AppFileIcon from '@/components/common/AppFileIcon.vue';
 
 export default {
   name: 'DynamicTesting',
   components: {
+    AppFileIcon,
     DeviceStreamer,
     NotificationToast,
     WiFiConnectionModal,

@@ -22,7 +22,7 @@ EntryFactory = Callable[[], Iterator[Entry]]
 _EOF = object()
 
 
-def iter_regular_files(root: Path, base: Path) -> Iterator[Entry]:
+def iter_regular_files(base: Path, prefix: str = "") -> Iterator[Entry]:
     for dirpath, _dirs, names in os.walk(base):
         for name in names:
             full = Path(dirpath, name)
@@ -31,7 +31,8 @@ def iter_regular_files(root: Path, base: Path) -> Iterator[Entry]:
                     continue
             except OSError:
                 continue
-            yield full, full.relative_to(root).as_posix()
+            rel = full.relative_to(base).as_posix()
+            yield full, f"{prefix}/{rel}" if prefix else rel
 
 
 def _normalize(info: tarfile.TarInfo) -> tarfile.TarInfo:
@@ -124,5 +125,5 @@ async def stream_entries(entries: EntryFactory) -> AsyncIterator[bytes]:
         cancel.set()
 
 
-def stream_directory(root: Path, base: Path) -> AsyncIterator[bytes]:
-    return stream_entries(lambda: iter_regular_files(root, base))
+def stream_directory(base: Path, prefix: str = "") -> AsyncIterator[bytes]:
+    return stream_entries(lambda: iter_regular_files(base, prefix))

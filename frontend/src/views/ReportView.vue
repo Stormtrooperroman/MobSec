@@ -40,18 +40,22 @@
         <!-- File card: info / identifiers / actions -->
         <div id="file-info" class="file-card">
           <div class="file-card__header">
-            <div class="app-info">
-              <h2>{{ reportData.file_info?.name || 'Unknown App' }}</h2>
-              <div class="app-meta">
-                <span class="chip">
-                  <span class="chip-label">Type</span>{{ reportData.file_info?.file_type?.toUpperCase() || 'Unknown' }}
-                </span>
-                <span class="chip">
-                  <span class="chip-label">Size</span>{{ formatFileSize(reportData.file_info?.size) }}
-                </span>
-                <span class="chip">
-                  <span class="chip-label">Uploaded</span>{{ formatDate(reportData.file_info?.upload_time) }}
-                </span>
+            <div class="file-identity">
+              <AppFileIcon :name="reportData.file_info?.name" :file-type="reportData.file_info?.file_type" fill />
+              <div class="app-info">
+                <h2>{{ reportData.file_info?.name || 'Unknown App' }}</h2>
+                <div class="app-meta">
+                  <span class="chip">
+                    <span class="chip-label">Type</span
+                    >{{ reportData.file_info?.file_type?.toUpperCase() || 'Unknown' }}
+                  </span>
+                  <span class="chip">
+                    <span class="chip-label">Size</span>{{ formatFileSize(reportData.file_info?.size) }}
+                  </span>
+                  <span class="chip">
+                    <span class="chip-label">Uploaded</span>{{ formatDate(reportData.file_info?.upload_time) }}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -223,6 +227,7 @@ import { loadModule } from 'vue3-sfc-loader';
 import GenericModule from '../components/modules/GenericModule.vue';
 import api from '@/services/api';
 import SourceExplorerModal from '@/components/common/SourceExplorerModal.vue';
+import AppFileIcon from '@/components/common/AppFileIcon.vue';
 
 const ARTIFACTS_BASE = '/artifacts';
 const SOURCE_DIR = 'source_code';
@@ -233,6 +238,7 @@ export default defineComponent({
   components: {
     GenericModule,
     SourceExplorerModal,
+    AppFileIcon,
   },
   props: {
     fileHash: {
@@ -815,9 +821,17 @@ html {
   background-color: #f8f9fa;
 }
 
-.app-info {
+.file-identity {
   flex: 2;
   min-width: 250px;
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.app-info {
+  flex: 1;
+  min-width: 0;
 }
 
 .app-info h2 {
