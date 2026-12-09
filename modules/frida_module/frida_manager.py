@@ -107,7 +107,7 @@ class FridaManager(BaseWebSocketManager):
         self.is_running = False
 
         self.device_arch = None
-        self.frida_version = "17.7.3"
+        self.frida_version = "17.31.1"
         self.frida_host = None
         self.frida_port = 27042
         self.device_ip = None

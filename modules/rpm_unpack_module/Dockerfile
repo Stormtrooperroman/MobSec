@@ -13,9 +13,9 @@ WORKDIR /module
 COPY requirements.txt ./
 RUN pip3 install --no-cache-dir -r requirements.txt
 
-COPY decompile.py /module/
+COPY unpack.py /module/
 COPY config.yaml /module/
 
 ENV REDIS_URL=redis://redis:6379
 
-CMD ["python3", "decompile.py"]
+CMD ["python3", "unpack.py"]

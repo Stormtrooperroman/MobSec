@@ -18,6 +18,7 @@ class ModuleSource(str, enum.Enum):
 
 class ModuleStatus(str, enum.Enum):
     ACTIVE = "active"
+    BUILDING = "building"
     INACTIVE = "inactive"
     ERROR = "error"
 

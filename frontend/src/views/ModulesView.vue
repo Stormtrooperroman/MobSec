@@ -17,10 +17,13 @@
                   <span class="external-badge">External</span>
                 </h3>
                 <div class="status-container">
-                  <span :class="['status-badge', module.active ? 'active' : 'inactive']">
-                    <font-awesome-icon :icon="module.active ? 'check-circle' : 'times-circle'" />
-                    {{ module.active ? 'Active' : 'Inactive' }}
+                  <span :class="['status-badge', badgeClass(module)]">
+                    <font-awesome-icon :icon="badgeIcon(module)" :spin="module.status === 'building'" />
+                    {{ badgeLabel(module) }}
                   </span>
+                  <pre v-if="module.status === 'error' && module.error_message" class="module-error">{{
+                    module.error_message
+                  }}</pre>
                 </div>
               </div>
               <p class="module-description">{{ module.description }}</p>
@@ -54,13 +57,16 @@
               <div class="module-header">
                 <h3>{{ module.name }}</h3>
                 <div class="status-container">
-                  <span :class="['status-badge', module.active ? 'active' : 'inactive']">
-                    <font-awesome-icon :icon="module.active ? 'check-circle' : 'times-circle'" />
-                    {{ module.active ? 'Active' : 'Inactive' }}
+                  <span :class="['status-badge', badgeClass(module)]">
+                    <font-awesome-icon :icon="badgeIcon(module)" :spin="module.status === 'building'" />
+                    {{ badgeLabel(module) }}
                   </span>
                 </div>
               </div>
               <p class="module-description">{{ module.description }}</p>
+              <pre v-if="module.status === 'error' && module.error_message" class="module-error">{{
+                module.error_message
+              }}</pre>
               <div class="module-details">
                 <div class="detail-item">
                   <span class="detail-label">ID:</span>
@@ -81,7 +87,7 @@
                 class="action-button"
                 :class="module.active ? 'warning' : 'success'"
                 @click="toggleModule(module)"
-                :disabled="module.isLoading"
+                :disabled="module.isLoading || module.status === 'building'"
               >
                 <font-awesome-icon
                   :icon="module.isLoading ? 'spinner' : module.active ? 'stop' : 'play'"
@@ -89,7 +95,11 @@
                 />
                 {{ module.active ? 'Deactivate' : 'Activate' }}
               </button>
-              <button class="action-button rebuild" @click="rebuildModule(module)" :disabled="module.isRebuilding">
+              <button
+                class="action-button rebuild"
+                @click="rebuildModule(module)"
+                :disabled="module.isRebuilding || module.status === 'building'"
+              >
                 <font-awesome-icon icon="sync" :spin="module.isRebuilding" />
                 Rebuild
               </button>
@@ -184,6 +194,7 @@ export default {
     return {
       allModules: [],
       emulators: [],
+      pollTimer: null,
     };
   },
   computed: {
@@ -199,8 +210,58 @@ export default {
     externalModulesByType() {
       return this.groupByType(this.externalModules);
     },
+    hasBuilding() {
+      return this.allModules.some(m => m.status === 'building');
+    },
+    shouldPoll() {
+      return this.hasBuilding || this.allModules.some(m => m.isLoading || m.isRebuilding);
+    },
+  },
+  watch: {
+    shouldPoll(value) {
+      if (value) this.startPolling();
+      else this.stopPolling();
+    },
+  },
+  beforeUnmount() {
+    this.stopPolling();
   },
   methods: {
+    badgeClass(m) {
+      if (m.status === 'building') return 'building';
+      if (m.status === 'error') return 'error';
+      return m.active ? 'active' : 'inactive';
+    },
+    badgeIcon(m) {
+      if (m.status === 'building') return 'spinner';
+      if (m.status === 'error') return 'exclamation-triangle';
+      return m.active ? 'check-circle' : 'times-circle';
+    },
+    badgeLabel(m) {
+      if (m.status === 'building') return 'Building';
+      if (m.status === 'error') return 'Error';
+      return m.active ? 'Active' : 'Inactive';
+    },
+    startPolling() {
+      if (!this.pollTimer) {
+        this.pollTimer = setInterval(this.fetchModules, 2000);
+      }
+    },
+    stopPolling() {
+      if (this.pollTimer) {
+        clearInterval(this.pollTimer);
+        this.pollTimer = null;
+      }
+    },
+    mergeModules(fresh) {
+      const byId = new Map(this.allModules.map(m => [m.id, m]));
+      this.allModules = fresh.map(f => {
+        const current = byId.get(f.id);
+        if (!current) return { ...f, isLoading: false, isRebuilding: false };
+        Object.assign(current, f);
+        return current;
+      });
+    },
     groupByType(list) {
       const groups = {};
       for (const module of list) {
@@ -224,12 +285,8 @@ export default {
     },
     async fetchModules() {
       try {
-        const response = await api.get('/modules');
-        this.allModules = response.data.map(module => ({
-          ...module,
-          isLoading: false,
-          isRebuilding: false,
-        }));
+        const response = await api.get('/modules/');
+        this.mergeModules(response.data);
       } catch (error) {
         console.error('Error fetching modules:', error);
       }
@@ -239,13 +296,11 @@ export default {
 
       module.isLoading = true;
       try {
-        const response = await api.post(`/modules/${module.id}/toggle`);
-        if (response.status === 200) {
-          module.active = !module.active;
-        }
+        await api.post(`/modules/${module.id}/toggle`);
       } catch (error) {
         console.error('Error toggling module:', error);
       } finally {
+        await this.fetchModules();
         module.isLoading = false;
       }
     },
@@ -254,13 +309,11 @@ export default {
 
       module.isRebuilding = true;
       try {
-        const response = await api.post(`/modules/${module.id}/rebuild`);
-        if (response.status === 200) {
-          await this.fetchModules();
-        }
+        await api.post(`/modules/${module.id}/rebuild`);
       } catch (error) {
         console.error('Error rebuilding module:', error);
       } finally {
+        await this.fetchModules();
         module.isRebuilding = false;
       }
     },
@@ -372,6 +425,29 @@ export default {
 .status-badge.inactive {
   background-color: #f3f4f6;
   color: #374151;
+}
+
+.status-badge.building {
+  background-color: #dbeafe;
+  color: #1e40af;
+}
+
+.status-badge.error {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+.module-error {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  max-height: 120px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  background-color: #fef2f2;
+  color: #991b1b;
+  border-radius: 6px;
 }
 
 .button-container {

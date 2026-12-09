@@ -109,6 +109,8 @@ import AppFileIcon from '@/components/common/AppFileIcon.vue';
 import RunModuleModal from '@/components/modals/RunModuleModal.vue';
 import api from '@/services/api';
 
+const ACTIVE_STATUSES = ['scanning'];
+
 export default {
   name: 'StoredAppsView',
   components: {
@@ -125,11 +127,17 @@ export default {
       error: null,
       showRunModal: false,
       selectedApp: null,
+      pollTimer: null,
+      pollInterval: 3000,
+      pollErrors: 0,
     };
   },
   computed: {
     currentPage() {
       return Math.floor(this.skip / this.limit) + 1;
+    },
+    hasActiveScans() {
+      return this.apps.some((app) => ACTIVE_STATUSES.includes(app.scan_status));
     },
   },
   methods: {
@@ -147,25 +155,56 @@ export default {
     getStatusClass(status) {
       const classes = {
         completed: 'status-complete',
+        scanning: 'status-progress',
         pending: 'status-progress',
         failed: 'status-failed',
       };
       return classes[status] || 'status-default';
     },
+    async loadApps() {
+      const skip = this.skip;
+      const response = await api.get(`/apps/?skip=${skip}&limit=${this.limit}`);
+      if (skip !== this.skip) return;
+      const data = response.data;
+      this.apps = data.apps || [];
+      this.total = data.total || 0;
+    },
     async fetchApps() {
+      this.stopPolling();
+      this.pollErrors = 0;
       this.loading = true;
       this.error = null;
       try {
-        const response = await api.get(`/apps?skip=${this.skip}&limit=${this.limit}`);
-        const data = response.data;
-        this.apps = data.apps || [];
-        this.total = data.total || 0;
+        await this.loadApps();
       } catch (error) {
         this.error = 'Error fetching applications. Please try again.';
         console.error(error);
       } finally {
         this.loading = false;
       }
+      this.schedulePolling();
+    },
+    schedulePolling() {
+      this.stopPolling();
+      if (!this.hasActiveScans) return;
+      this.pollTimer = setTimeout(this.poll, this.pollInterval);
+    },
+    async poll() {
+      if (!document.hidden) {
+        try {
+          await this.loadApps();
+          this.pollErrors = 0;
+        } catch (error) {
+          console.error('Polling error:', error);
+          this.pollErrors += 1;
+          if (this.pollErrors >= 5) return;
+        }
+      }
+      this.schedulePolling();
+    },
+    stopPolling() {
+      clearTimeout(this.pollTimer);
+      this.pollTimer = null;
     },
     runAnalysis(app) {
       this.selectedApp = app;
@@ -211,6 +250,9 @@ export default {
   },
   mounted() {
     this.fetchApps();
+  },
+  beforeUnmount() {
+    this.stopPolling();
   },
 };
 </script>

@@ -1,5 +1,5 @@
 FROM python:3.12-slim AS rules
-ARG RULES_VERSION=v0.2.0
+ARG RULES_VERSION=v0.2.1
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && git clone --branch $RULES_VERSION --depth 1 \
        https://github.com/Stormtrooperroman/MobSec-Semgrep-Mobile-Rules /tmp/semgrep_rules

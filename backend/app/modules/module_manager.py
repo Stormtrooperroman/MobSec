@@ -6,6 +6,7 @@ import uuid
 from typing import Any, Dict, Optional
 
 import yaml
+from sqlalchemy import update
 from sqlalchemy.future import select
 
 import websockets
@@ -14,7 +15,7 @@ from urllib.parse import urlencode
 
 from app.core.database_manager import db_manager
 from app.models.app import ScanStatus
-from app.models.module import Module, ModuleType
+from app.models.module import Module, ModuleType, ModuleStatus
 
 from app.services.docker_service import DockerService
 from app.services.redis_service import RedisService
@@ -23,6 +24,10 @@ logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
+
+
+class ModuleBusyError(RuntimeError):
+    """Raised when a build/start/rebuild is already running for the module."""
 
 
 class ModuleManager:
@@ -51,6 +56,8 @@ class ModuleManager:
         self.async_session = db_manager.session_factory
         self._initialized = True
         self.module_name_mappings = {}
+        self._busy: set[str] = set()
+        self._tasks: set[asyncio.Task] = set()
 
     @classmethod
     def get_instance(
@@ -63,6 +70,65 @@ class ModuleManager:
                 )
             cls(redis_url=redis_url, modules_path=modules_path)
         return cls._instance
+
+    def is_busy(self, module_name: str) -> bool:
+        return module_name in self._busy
+
+    def _claim(self, module_name: str) -> None:
+        if module_name in self._busy:
+            raise ModuleBusyError(f"Module {module_name} is already being built")
+        self._busy.add(module_name)
+
+    async def _set_status(
+        self,
+        module_name: str,
+        status: ModuleStatus,
+        error: str | None = None,
+        create_if_missing: bool = True,
+    ) -> None:
+        async with self.async_session() as session:
+            module = await session.get(Module, module_name)
+            if module is None:
+                if not create_if_missing:
+                    return
+                module = Module(name=module_name, status=status, error_message=error)
+                session.add(module)
+            else:
+                module.status = status
+                module.error_message = error
+            await session.commit()
+
+    async def _safe_set_status(
+        self, module_name: str, status: ModuleStatus, error: str | None = None
+    ) -> None:
+        """Set status without letting a DB failure mask the original error."""
+        try:
+            await self._set_status(module_name, status, error)
+        except Exception as exc:
+            logger.error("Failed to set status %s for %s: %s", status, module_name, exc)
+
+    async def _reset_stale_statuses(self) -> None:
+        try:
+            async with self.async_session() as session:
+                await session.execute(
+                    update(Module)
+                    .where(Module.status == ModuleStatus.BUILDING)
+                    .values(
+                        status=ModuleStatus.ERROR,
+                        error_message="Build was interrupted by an application restart",
+                    )
+                )
+                await session.commit()
+        except Exception as exc:
+            logger.error("Failed to reset stale module statuses: %s", exc)
+
+    @staticmethod
+    def _error_text(exc: Exception) -> str:
+        text = str(exc)
+        tail = getattr(exc, "log_tail", "")
+        if tail:
+            text = f"{text}\n{tail}"
+        return text[-1000:]
 
     def _load_modules_config(self) -> Dict[str, Any]:
         """Load configuration for all modules"""
@@ -145,12 +211,65 @@ class ModuleManager:
         return f"mobsec_{module_name}"
 
     async def start_module(self, module_name: str) -> None:
-        """Start a single module asynchronously"""
+        """Start a module and wait for it. Raises ModuleBusyError if busy."""
+        self._claim(module_name)
+        try:
+            await self._start_module(module_name)
+        finally:
+            self._busy.discard(module_name)
+
+    async def rebuild_module(self, module_name: str) -> None:
+        """Remove the container and rebuild the module, waiting for the result."""
+        self._claim(module_name)
+        try:
+            await self._rebuild(module_name)
+        finally:
+            self._busy.discard(module_name)
+
+    async def schedule_start(self, module_name: str) -> None:
+        """Mark the module as BUILDING and start it in the background."""
+        await self._schedule(module_name, lambda: self._start_module(module_name))
+
+    async def schedule_rebuild(self, module_name: str) -> None:
+        """Mark the module as BUILDING and rebuild it in the background."""
+        await self._schedule(module_name, lambda: self._rebuild(module_name))
+
+    async def _schedule(self, module_name: str, make_coro) -> None:
+        self._claim(module_name)
+        try:
+            await self._set_status(module_name, ModuleStatus.BUILDING)
+        except Exception:
+            self._busy.discard(module_name)
+            raise
+        task = asyncio.create_task(self._run_claimed(module_name, make_coro()))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _run_claimed(self, module_name: str, coro) -> None:
+        try:
+            await coro
+        except Exception as exc:
+            logger.error("Background task for module %s failed: %s", module_name, exc)
+        finally:
+            self._busy.discard(module_name)
+
+    async def _rebuild(self, module_name: str) -> None:
+        try:
+            await self.docker_service.stop_container(self._image_name(module_name))
+        except Exception as e:
+            await self._safe_set_status(
+                module_name, ModuleStatus.ERROR, self._error_text(e)
+            )
+            raise
+        await self._start_module(module_name)
+
+    async def _start_module(self, module_name: str) -> None:
         image_name = self._image_name(module_name)
         module_path = os.path.join(self.modules_path, module_name)
         module_config = self.modules_config.get(module_name, {})
         is_dynamic = module_config.get("type") == "dynamic"
 
+        await self._set_status(module_name, ModuleStatus.BUILDING)
         try:
             await self.docker_service.build_image(module_path, image_name)
 
@@ -172,20 +291,25 @@ class ModuleManager:
             logger.info("Successfully started container %s", image_name)
 
             await self._register_module(module_name, self.modules_config[module_name])
+            await self._set_status(module_name, ModuleStatus.ACTIVE)
 
         except Exception as e:
             logger.error("Failed to start module %s: %s", module_name, str(e))
+            await self._safe_set_status(
+                module_name, ModuleStatus.ERROR, self._error_text(e)
+            )
             raise
 
     async def remove_container(self, module_name: str):
         name = self._image_name(module_name)
         running_names = await self._get_containers_names()
         if name in running_names:
-            self.stop_module(module_name)
+            await self.stop_module(module_name)
         await self.docker_service.remove_container(name)
 
     async def start_modules(self) -> None:
         """Start all modules concurrently"""
+        await self._reset_stale_statuses()
         module_dirs = []
         for d in os.listdir(self.modules_path):
             if os.path.isdir(os.path.join(self.modules_path, d)):
@@ -222,6 +346,12 @@ class ModuleManager:
     async def stop_module(self, module_name: str):
         """Stop a single module asynchronously"""
         await self.docker_service.stop_container(self._image_name(module_name))
+        try:
+            await self._set_status(
+                module_name, ModuleStatus.INACTIVE, create_if_missing=False
+            )
+        except Exception as exc:
+            logger.error("Failed to set INACTIVE for %s: %s", module_name, exc)
 
     async def submit_task(
         self,
@@ -263,7 +393,10 @@ class ModuleManager:
             return None
 
     async def cleanup(self):
+        for task in list(self._tasks):
+            task.cancel()
         async with self.async_session() as session:
+
             # Get all active modules
             result = await session.execute(select(Module.name))
             active_modules = [row[0] for row in result.all()]
@@ -305,6 +438,12 @@ class ModuleManager:
     ):
         running_names = await self._get_containers_names()
 
+        async with self.async_session() as session:
+            rows = await session.execute(
+                select(Module.name, Module.status, Module.error_message)
+            )
+            statuses = {r.name: (r.status, r.error_message) for r in rows}
+
         modules_info = []
         for module_name, module_config in self.modules_config.items():
             if (
@@ -318,6 +457,7 @@ class ModuleManager:
                 if os_type not in supported_os:
                     continue
 
+            status_, err = statuses.get(module_name, (None, None))
             module_info = {
                 "id": module_config.get("id", module_name),
                 "name": module_config.get("display_name", module_name),
@@ -329,6 +469,8 @@ class ModuleManager:
                 "version": module_config.get("version", "0.1"),
                 "input_formats": module_config.get("input_formats", ["apk"]),
                 "module_type": module_config.get("type"),
+                "status": status_.value if status_ else None,
+                "error_message": err,
             }
 
             if "map_name" in module_config:

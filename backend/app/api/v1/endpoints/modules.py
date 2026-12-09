@@ -6,11 +6,11 @@ import aiofiles.os
 import asyncio
 import httpx
 import yaml
-from fastapi import APIRouter, Body, HTTPException, status, Query
+from fastapi import APIRouter, Body, HTTPException, Response, status, Query
 
 from app.core.app_manager import storage
 from app.modules.external_module_registry import module_registry
-from app.modules.module_manager import ModuleManager
+from app.modules.module_manager import ModuleBusyError, ModuleManager
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +69,7 @@ async def list_modules(
 
 
 @router.post("/{module_id}/toggle")
-async def toggle_module(module_id: str) -> Dict:
+async def toggle_module(module_id: str, response: Response) -> Dict:
     """
     Toggle a module's active state (start/stop).
 
@@ -78,12 +78,13 @@ async def toggle_module(module_id: str) -> Dict:
 
     Returns:
     - dict: A dictionary containing:
-        - status (str): 'success' if the operation was successful
+        - status (str): 'success' (deactivated) or 'accepted' (build started)
         - message (str): A description of what was done
-        - active (bool): The new state of the module (True if activated, False if deactivated)
+        - active (bool): False after deactivation or while the build is running
 
     Raises:
     - 404: If the module with the given ID is not found
+    - 409: If the module is already being built
     - 500: If there is an error during the toggle operation
     """
     try:
@@ -99,15 +100,22 @@ async def toggle_module(module_id: str) -> Dict:
                 detail=f"Module with ID {module_id} not found",
             )
 
+        if module_manager.is_busy(module_name):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Module {module_name} is currently being built",
+            )
+
         container_name = f"mobsec_{module_name}"
         container = await module_manager.docker_service.get_container(container_name)
         if container is None:
             logger.info("No existing container found with name: %s", container_name)
-            await module_manager.start_module(module_name)
+            await module_manager.schedule_start(module_name)
+            response.status_code = status.HTTP_202_ACCEPTED
             return {
-                "status": "success",
-                "message": f"Module {module_name} activated",
-                "active": True,
+                "status": "accepted",
+                "message": f"Module {module_name} is being built and started",
+                "active": False,
             }
 
         if container.status == "running":
@@ -117,15 +125,18 @@ async def toggle_module(module_id: str) -> Dict:
                 "message": f"Module {module_name} deactivated",
                 "active": False,
             }
-        await module_manager.start_module(module_name)
+        await module_manager.schedule_start(module_name)
+        response.status_code = status.HTTP_202_ACCEPTED
         return {
-            "status": "success",
-            "message": f"Module {module_name} activated",
-            "active": True,
+            "status": "accepted",
+            "message": f"Module {module_name} is being built and started",
+            "active": False,
         }
 
     except HTTPException:
         raise
+    except ModuleBusyError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except Exception as e:
         logger.error("Error toggling module: %s", str(e))
         raise HTTPException(
@@ -134,7 +145,7 @@ async def toggle_module(module_id: str) -> Dict:
         ) from e
 
 
-@router.post("/{module_id}/rebuild")
+@router.post("/{module_id}/rebuild", status_code=status.HTTP_202_ACCEPTED)
 async def rebuild_module(module_id: str) -> Dict:
     """
     Rebuild and restart a specific module.
@@ -144,12 +155,13 @@ async def rebuild_module(module_id: str) -> Dict:
 
     Returns:
     - dict: A dictionary containing:
-        - status (str): 'success' if the operation was successful
-        - message (str): A description of what was done
-        - active (bool): The new state of the module (always True after rebuild)
+        - status (str): 'accepted'
+        - message (str): A description of what was started
+        - active (bool): False until the rebuild has finished
 
     Raises:
     - 404: If the module with the given ID is not found
+    - 409: If the module is already being built
     - 500: If there is an error during the rebuild operation
     """
     try:
@@ -165,20 +177,18 @@ async def rebuild_module(module_id: str) -> Dict:
                 detail=f"Module with ID {module_id} not found",
             )
 
-        # Stop the module if it's running
-        await module_manager.stop_module(module_name)
-
-        await module_manager.remove_container(module_name)
-
-        # Start the module (this will rebuild the image and start a new container)
-        await module_manager.start_module(module_name)
+        await module_manager.schedule_rebuild(module_name)
 
         return {
-            "status": "success",
-            "message": f"Module {module_name} has been rebuilt and restarted",
-            "active": True,
+            "status": "accepted",
+            "message": f"Module {module_name} is being rebuilt",
+            "active": False,
         }
 
+    except HTTPException:
+        raise
+    except ModuleBusyError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
     except Exception as e:
         logger.error("Error rebuilding module: %s", str(e))
         raise HTTPException(

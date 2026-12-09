@@ -1,0 +1,5 @@
+name: rpm_decompile_module
+version: 0.1
+description: Decompiles ELF binaries from Aurora OS RPM packages to C-like pseudocode using zword
+author: Stormtrooperroman
+input_formats: ["rpm"]

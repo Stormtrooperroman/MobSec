@@ -9,6 +9,8 @@ from docker.models.containers import Container
 
 logger = logging.getLogger(__name__)
 
+BUILD_LOG_TAIL_LINES = 100
+
 
 class DockerService:
     _instance: "DockerService" = None
@@ -37,6 +39,23 @@ class DockerService:
             return await loop.run_in_executor(None, lambda: func(*args, **kwargs))
         return await loop.run_in_executor(None, func, *args)
 
+    @staticmethod
+    def _format_build_log(build_log) -> str:
+        lines: list[str] = []
+        try:
+            for chunk in build_log or []:
+                if isinstance(chunk, dict):
+                    text = (
+                        chunk.get("stream") or chunk.get("error") or chunk.get("status")
+                    )
+                else:
+                    text = str(chunk)
+                if text and text.strip():
+                    lines.append(text.rstrip())
+        except Exception as exc:
+            lines.append(f"<failed to read build log: {exc}>")
+        return "\n".join(lines)
+
     async def build_image(self, path: str, tag: str) -> None:
         dockerfile_path = os.path.join(path, "Dockerfile")
         if not os.path.exists(dockerfile_path):
@@ -46,6 +65,17 @@ class DockerService:
         try:
             await self._run_sync(self.docker_client.images.build, path=path, tag=tag)
             logger.info("Successfully built image %s", tag)
+        except docker.errors.BuildError as e:
+            log = self._format_build_log(e.build_log)
+            tail = "\n".join(log.splitlines()[-BUILD_LOG_TAIL_LINES:])
+            logger.error(
+                "Build of image %s failed: %s\n--- build log (last %d lines) ---\n%s",
+                tag,
+                e,
+                BUILD_LOG_TAIL_LINES,
+                tail,
+            )
+            raise
         except docker.errors.APIError as e:
             logger.error("Failed to build image %s: %s", tag, e)
             raise

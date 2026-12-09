@@ -104,6 +104,8 @@ async def upload_file(file: UploadFile):
             "status": "accepted",
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error("Error processing upload: %s", str(e))
         raise HTTPException(

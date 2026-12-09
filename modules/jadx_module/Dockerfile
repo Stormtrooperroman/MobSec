@@ -1,5 +1,7 @@
 FROM python:3.12-slim
 
+ARG JADX_VERSION=1.5.7
+
 # Install required system packages
 RUN apt-get update && \
     apt-get install -y \
@@ -16,10 +18,10 @@ COPY requirements.txt ./
 RUN pip3 install --no-cache-dir -r requirements.txt
 
 # Download and setup JADX
-RUN wget https://github.com/skylot/jadx/releases/download/v1.5.6/jadx-1.5.6.zip && \
+RUN wget https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip && \
     mkdir -p /opt/jadx && \
-    unzip jadx-1.5.6.zip -d /opt/jadx && \
-    rm jadx-1.5.6.zip && \
+    unzip jadx-${JADX_VERSION}.zip -d /opt/jadx && \
+    rm jadx-${JADX_VERSION}.zip && \
     chmod +x /opt/jadx/bin/jadx
 
 # Add JADX to PATH
