@@ -4,7 +4,10 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.dynamic.device_management.emulator_manager import EmulatorManager
+from app.dynamic.device_management.emulator_manager import (
+    EmulatorManager,
+    EmulatorRunningError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +78,31 @@ async def stop_emulator(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to stop emulator: {str(e)}",
+        ) from e
+
+
+@router.post("/clear-volume")
+async def clear_emulator_volume(
+    name: str = Query(..., description="Emulator name"),
+    emulator_manager: EmulatorManager = Depends(get_emulator_manager),
+):
+    """Clear persistent volume data of a stopped emulator"""
+    try:
+        cleared = await emulator_manager.clear_emulator_volumes(name)
+        return {
+            "success": True,
+            "message": f"Volume of emulator {name} cleared successfully",
+            "cleared": cleared,
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except EmulatorRunningError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from e
+    except Exception as e:
+        logger.error("Failed to clear volume of emulator %s: %s", name, str(e))
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to clear emulator volume: {str(e)}",
         ) from e
 
 

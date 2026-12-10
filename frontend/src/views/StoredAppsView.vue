@@ -137,7 +137,7 @@ export default {
       return Math.floor(this.skip / this.limit) + 1;
     },
     hasActiveScans() {
-      return this.apps.some((app) => ACTIVE_STATUSES.includes(app.scan_status));
+      return this.apps.some(app => ACTIVE_STATUSES.includes(app.scan_status));
     },
   },
   methods: {

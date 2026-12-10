@@ -141,6 +141,65 @@ class BaseEmulatorManager(ABC):
             if source and subpath:
                 await self._ensure_volume_subpath(source, subpath)
 
+    async def _clear_volume_subpath(self, volume_name: str, subpath: str) -> None:
+        """Delete everything inside a subdirectory of a named volume."""
+        safe_suffix = re.sub(r"[^a-zA-Z0-9_.-]", "_", subpath)
+        await self.docker_service.run_container(
+            image="busybox",
+            name=f"mobsec_volume_clear_{safe_suffix}",
+            command=[
+                "sh",
+                "-c",
+                'rm -rf "$1"/* "$1"/.[!.]* "$1"/..?*',
+                "sh",
+                f"/vol/{subpath}",
+            ],
+            volumes={volume_name: {"bind": "/vol", "mode": "rw"}},
+            remove=True,
+            detach=False,
+        )
+
+    async def clear_volumes(self, emulator_name: str, config: Dict[str, Any]) -> int:
+        """Clear the data of every volume subpath configured for the emulator."""
+        cleared = 0
+
+        for volume in config.get("volumes", []):
+            source = volume.get("source")
+            subpath = volume.get("subpath")
+
+            if not source or not subpath:
+                logger.warning(
+                    "Emulator %s: skipping volume %s without source/subpath",
+                    emulator_name,
+                    volume,
+                )
+                continue
+
+            normalized = os.path.normpath(subpath)
+            if (
+                normalized in (".", "")
+                or os.path.isabs(normalized)
+                or normalized.split(os.sep)[0] == ".."
+            ):
+                logger.warning(
+                    "Emulator %s: refusing to clear unsafe subpath %r",
+                    emulator_name,
+                    subpath,
+                )
+                continue
+
+            logger.info(
+                "Clearing volume %s subpath %s for emulator %s",
+                source,
+                normalized,
+                emulator_name,
+            )
+            await self._ensure_volume_subpath(source, normalized)
+            await self._clear_volume_subpath(source, normalized)
+            cleared += 1
+
+        return cleared
+
     async def _get_container_ip(self, container_id: str) -> Optional[str]:
         """Get container IP address"""
         return await self.docker_service.get_container_ip(

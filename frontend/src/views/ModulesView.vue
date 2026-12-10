@@ -169,7 +169,7 @@
               class="action-button"
               :class="emulator.status === 'running' ? 'warning' : 'success'"
               @click="toggleEmulator(emulator)"
-              :disabled="emulator.isLoading"
+              :disabled="emulator.isLoading || emulator.isClearing"
             >
               <font-awesome-icon
                 :icon="emulator.isLoading ? 'spinner' : emulator.status === 'running' ? 'stop' : 'play'"
@@ -177,6 +177,21 @@
               />
               {{ emulator.status === 'running' ? 'Stop' : 'Start' }}
             </button>
+            <span
+              class="tooltip-wrapper"
+              :data-tooltip="
+                emulator.status === 'running' ? 'Please stop the emulator first to clear its volume' : null
+              "
+            >
+              <button
+                class="action-button clear-volume"
+                @click="clearEmulatorVolume(emulator)"
+                :disabled="emulator.status === 'running' || emulator.isLoading || emulator.isClearing"
+              >
+                <font-awesome-icon :icon="emulator.isClearing ? 'spinner' : 'trash'" :spin="emulator.isClearing" />
+                Clear Volume
+              </button>
+            </span>
           </div>
         </div>
       </div>
@@ -323,6 +338,7 @@ export default {
         this.emulators = response.data.emulators.map(emulator => ({
           ...emulator,
           isLoading: false,
+          isClearing: false,
         }));
       } catch (error) {
         console.error('Error fetching emulators:', error);
@@ -345,6 +361,22 @@ export default {
         console.error('Error toggling emulator:', error);
       } finally {
         emulator.isLoading = false;
+      }
+    },
+    async clearEmulatorVolume(emulator) {
+      if (emulator.isClearing || emulator.status === 'running') return;
+
+      const confirmed = window.confirm(`Clear all volume data of "${emulator.name}"? This action cannot be undone.`);
+      if (!confirmed) return;
+
+      emulator.isClearing = true;
+      try {
+        await api.post(`/emulators/clear-volume?name=${encodeURIComponent(emulator.name)}`);
+        await this.fetchEmulators();
+      } catch (error) {
+        console.error('Error clearing emulator volume:', error);
+      } finally {
+        emulator.isClearing = false;
       }
     },
   },
@@ -511,6 +543,54 @@ export default {
 
 .action-button.rebuild:hover {
   background-color: #334155;
+}
+
+.action-button.clear-volume {
+  background-color: #fff;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.action-button.clear-volume:hover:not(:disabled) {
+  background-color: #fee2e2;
+}
+
+.tooltip-wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.tooltip-wrapper > .action-button:disabled {
+  pointer-events: none;
+}
+
+.tooltip-wrapper[data-tooltip]:hover::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 10px;
+  background-color: #1f2937;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  border-radius: 6px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
+  z-index: 10;
+  pointer-events: none;
+}
+
+.tooltip-wrapper[data-tooltip]:hover::before {
+  content: '';
+  position: absolute;
+  bottom: calc(100% - 4px);
+  right: 16px;
+  border: 6px solid transparent;
+  border-top-color: #1f2937;
+  z-index: 10;
+  pointer-events: none;
 }
 
 /* Styles for external modules */

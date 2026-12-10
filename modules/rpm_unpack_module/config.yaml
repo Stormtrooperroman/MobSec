@@ -3,3 +3,4 @@ version: 0.1
 description: Unpacks Aurora OS RPM packages
 author: Stormtrooperroman
 input_formats: ["rpm"]
+active: false

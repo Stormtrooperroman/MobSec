@@ -18,6 +18,10 @@ from app.dynamic.device_management.aurora_emulator_manager import AuroraEmulator
 logger = logging.getLogger(__name__)
 
 
+class EmulatorRunningError(Exception):
+    """Raised when an operation requires the emulator to be stopped."""
+
+
 class EmulatorManager:
     _instance: "EmulatorManager" = None
     _instance_lock = threading.Lock()
@@ -180,6 +184,27 @@ class EmulatorManager:
         except Exception as e:
             logger.error("Error stopping emulator %s: %s", emulator_name, e)
             return False
+
+    async def clear_emulator_volumes(self, emulator_name: str) -> int:
+        """Clear persistent volume data of a stopped emulator"""
+        if emulator_name not in self.emulators_config:
+            raise ValueError(f"Emulator {emulator_name} not found")
+
+        config = self.emulators_config[emulator_name]
+
+        async with self.async_session() as session:
+            stmt = select(Emulator).where(Emulator.name == emulator_name)
+            result = await session.execute(stmt)
+            emulator = result.scalar_one_or_none()
+            if emulator and emulator.status == "running":
+                raise EmulatorRunningError(
+                    f"Emulator {emulator_name} is running. Stop it before clearing its volume"
+                )
+
+        manager = self.managers[self._get_manager_for_config(config)]
+        cleared = await manager.clear_volumes(emulator_name, config)
+        logger.info("Cleared %d volume(s) of emulator %s", cleared, emulator_name)
+        return cleared
 
     async def _update_emulator_status(
         self,
